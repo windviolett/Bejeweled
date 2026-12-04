@@ -8,10 +8,6 @@
 
 namespace bejeweled {
 
-inline constexpr int kFirstCellControl = 100;
-inline constexpr int kUndoControl = 200;
-inline constexpr int kRestartControl = 201;
-
 class GameView {
 public:
     GameView(GameActions& game, std::wstring hint);
