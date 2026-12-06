@@ -7,11 +7,11 @@
 
 namespace bejeweled {
 
-class MoveHistory {
+class MoveHistory final : public UndoHistory {
 public:
-    void push(const GameState& state);
-    std::optional<GameState> pop();
-    void clear();
+    void push(const GameState& state) override;
+    std::optional<GameState> pop() override;
+    void clear() override;
 
 private:
     std::stack<GameState> states_;

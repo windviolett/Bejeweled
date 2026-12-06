@@ -24,6 +24,8 @@ private:
 
     bool on_button(int control);
     void on_cell(Cell cell);
+    void start_cascade_animation(BoardSnapshot swapped_board, CascadeRounds rounds);
+    void advance_animation();
     void draw_cell(const DRAWITEMSTRUCT& item) const;
     void render() const;
     void set_message(const std::wstring& message) const;

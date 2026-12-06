@@ -2,19 +2,52 @@
 
 ## 当前进度
 
-已确定玩法、五人分工和 C++ 模块边界，当前版本保留源码占位、CMake 库目标和验收方案。各模块的正式实现、应用接线与测试用例在开发阶段补齐。
+已确定玩法、五人分工和 C++ 接口。源码中的函数框架用 `TODO(A)` 至 `TODO(E)` 标记负责人。各成员按下述交付项补齐函数，联调阶段再接入应用和测试目标。
 
 ## 五人分工
 
-用 A–E 暂代组员姓名。头文件统一放在 `include/bejeweled`，源文件放在 `src`。
+用 A–E 暂代组员姓名。每人负责表中模块的头文件和源文件。棋盘规则与可复用的固定输入见[项目设计文档](project-design.md)。
 
-| 成员与分支 | 负责模块 | 独立开发与交付 |
+| 成员 | 功能分支 | 负责模块与源码 |
 |---|---|---|
-| A `feat/board-model` | `BoardModel` | 用固定棋盘和补珠序列验证初盘、坐标、交换、下落与补珠。交付棋盘操作及候选盘生成。 |
-| B `feat/match-engine` | `MatchEngine` | 用固定棋盘及替身 `BoardOperations` 验证横竖匹配、去重、级联和合法走法检测。 |
-| C `feat/game-controller` | `GameController`、启动接线 | 注入固定棋盘工厂和替身 `MatchRules` 验证计分、扣步、结算、重开与撤销接入，负责模块联调。 |
-| D `feat/game-view` | `GameView` | 先用符合 `GameActions` 的替身开发窗口和交互，再接入控制器，完成逐轮动画和输入锁定。 |
-| E `feat/history-and-tests` | `MoveHistory`、回归用例 | 用 `GameState` 快照验证栈操作，整理固定棋盘验收用例、测试记录与演示材料。 |
+| A | `feat/board-model` | `BoardModel` [源码](../src/board_model.cpp) |
+| B | `feat/match-engine` | `MatchEngine` [源码](../src/match_engine.cpp) |
+| C | `feat/game-controller` | `GameController`、启动接线 [源码](../src/game_controller.cpp) |
+| D | `feat/game-view` | `GameView` [源码](../src/game_view.cpp) |
+| E | `feat/history-and-tests` | `MoveHistory`、回归用例 [源码](../src/move_history.cpp) |
+
+### A 棋盘和补珠
+
+- `make_initial_board` 逐格生成填满且无初始三连的候选盘，把是否有合法走法的判断交给 B 和 C。
+- `swap` 检查两个坐标并返回交换后的棋盘副本。`drop_and_refill` 将标记的格子清除，按列保序下落，调用注入的补珠函数填满空格。
+- 独立验收用固定棋盘和补珠序列检查边界、交换前后快照、下落顺序及补珠数量。
+
+### B 匹配、消除和级联
+
+- `find_matches` 扫描所有横向和纵向的连续同类宝石，收集长度至少为 3 的段，交叉格只收录一次。
+- `resolve_swap` 判断坐标边界、相邻和交换后的匹配。有效时将去重坐标入队，调用 A 的下落补珠，每轮保存一份结果，循环到棋盘稳定。
+- `has_legal_move` 枚举相邻交换并检查匹配，供 C 判断开局和结算。
+- 独立验收用固定棋盘及 `BoardOperations` 的替身，覆盖失败交换、交叉去重、两轮级联和无合法走法。
+
+### C 回合控制和联调
+
+- `new_game` 获取候选盘并筛出可走初盘，设置 0 分和 20 步，清空历史。
+- `try_swap` 只对有效手保存旧状态、累计各轮得分和扣一步。步尽或最终棋盘无合法走法时标记结算。`undo` 根据 E 返回的快照恢复分数、步数、棋盘和结束状态。
+- 负责组装入口。在界面创建前完成新局初始化，再接上窗口和测试目标。
+- 独立验收可注入固定棋盘工厂、`MatchRules` 和 `UndoHistory` 的替身，验证无效手不改状态、级联只扣一步、结算和重开。
+
+### D 窗口、操作和动画
+
+- `create`、`run`、`window_proc` 负责 Win32 控件、窗口消息循环和资源释放。棋盘显示包括 36 个格子、选中状态、分数、步数、撤销和新局按钮。
+- `on_button` 和 `on_cell` 处理点选、取消、交换、撤销和重开，通过 `GameActions` 提交操作。无效交换提示玩家重新选择。
+- `start_cascade_animation` 和 `advance_animation` 按级联记录展示每轮，播放期间拦住会改变游戏状态的操作。
+- 独立验收用返回固定状态和逐轮快照的 `GameActions` 替身，检查点选反馈、连续级联、输入锁定和结算显示。
+
+### E 撤销栈和回归验证
+
+- `push` 保存一份 `GameState` 副本。`pop` 取出最近一条记录，栈空时返回 `std::nullopt`。`clear` 清空上一局记录。
+- 独立验收用两份可区分的状态检查后进先出、空栈和清空。C 负责在回合中调用这些接口。
+- 整理课件要求的无效交换、交叉匹配、连续级联和边界格用例，记录固定输入、预期结果和联调后的实际结果。
 
 ## 分支与合并
 
