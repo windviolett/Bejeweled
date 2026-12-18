@@ -23,4 +23,15 @@ if(WIN32)
     add_library(bejeweled_view STATIC src/game_view.cpp)
     target_compile_definitions(bejeweled_view PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(bejeweled_view PUBLIC bejeweled_core PRIVATE user32 gdi32)
+
+    # 其他模块完成后，显式构建该目标进行窗口联调。
+    add_executable(bejeweled WIN32 EXCLUDE_FROM_ALL src/main.cpp)
+    target_link_libraries(bejeweled PRIVATE bejeweled_view)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(game_controller_tests tests/game_controller_tests.cpp)
+    target_link_libraries(game_controller_tests PRIVATE bejeweled_core)
+    add_test(NAME game_controller COMMAND game_controller_tests)
 endif()

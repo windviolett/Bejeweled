@@ -14,6 +14,7 @@ public:
     const GameState& state() const noexcept override;
     CascadeRounds try_swap(Cell first, Cell second) override;
     bool undo() override;
+    // 连续 100 个候选盘均无合法走法时抛出 std::runtime_error，原局和撤销历史不变。
     void new_game() override;
 
 private:

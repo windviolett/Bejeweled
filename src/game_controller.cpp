@@ -5,10 +5,15 @@
 
 namespace bejeweled {
 
-TurnSummary summarize_turn([[maybe_unused]] const CascadeRounds& rounds) {
-    // TODO(C) 统计轮数，累加各轮 cleared 的元素个数，再按每颗 kPointsPerGem 分计算本手得分。
-    // 空记录返回全零的 TurnSummary。
-    throw std::logic_error("Implement summarize_turn");
+TurnSummary summarize_turn(const CascadeRounds& rounds) {
+    TurnSummary summary;
+    summary.round_count = rounds.size();
+    for (const auto& round : rounds) {
+        // 匹配器已在每轮内去重。同一位置在后续轮次可以再次消除。
+        summary.cleared_count += round.cleared.size();
+    }
+    summary.score_delta = static_cast<int>(summary.cleared_count) * kPointsPerGem;
+    return summary;
 }
 
 GameController::GameController(
@@ -20,21 +25,47 @@ const GameState& GameController::state() const noexcept {
 }
 
 void GameController::new_game() {
-    // TODO(C) 向棋盘工厂取候选盘，用 has_legal_move 筛出有解的初盘，再重置分数、步数及历史。
-    // 有限次尝试后仍找不到有解盘时，报告失败并保留原局。
-    throw std::logic_error("Implement GameController::new_game");
+    constexpr int kMaxAttempts = 100;
+    for (int attempt = 0; attempt < kMaxAttempts; ++attempt) {
+        const auto board = new_board_();
+        if (rules_.has_legal_move(board)) {
+            // 找到可玩的初盘后才清空上一局，其他字段使用 GameState 的默认值。
+            history_.clear();
+            state_ = GameState{board};
+            return;
+        }
+    }
+    throw std::runtime_error("Could not generate a playable board");
 }
 
-CascadeRounds GameController::try_swap([[maybe_unused]] Cell first, [[maybe_unused]] Cell second) {
-    // TODO(C) 结束状态或无效交换返回空结果，保持状态和历史。
-    // 有效时保存旧状态，用 summarize_turn 的得分增量更新分数，每手扣一步。
-    // 根据剩余步数和最终棋盘的合法走法判断是否结束。
-    throw std::logic_error("Implement GameController::try_swap");
+CascadeRounds GameController::try_swap(Cell first, Cell second) {
+    if (state_.finished) {
+        return {};
+    }
+    auto rounds = rules_.resolve_swap(state_.board, first, second);
+    if (rounds.empty()) {
+        return {};
+    }
+
+    // 整手级联只扣一步、保存一次历史。先算完结算条件，再提交新状态。
+    GameState next = state_;
+    next.board = rounds.back().board;
+    next.score += summarize_turn(rounds).score_delta;
+    --next.moves_left;
+    next.finished = next.moves_left == 0 || !rules_.has_legal_move(next.board);
+
+    history_.push(state_);
+    state_ = next;
+    return rounds;
 }
 
 bool GameController::undo() {
-    // TODO(C) 从 UndoHistory 弹出一条快照。空栈返回 false，否则恢复完整 GameState。
-    throw std::logic_error("Implement GameController::undo");
+    const auto previous = history_.pop();
+    if (!previous) {
+        return false;
+    }
+    state_ = *previous;
+    return true;
 }
 
 }  // namespace bejeweled
