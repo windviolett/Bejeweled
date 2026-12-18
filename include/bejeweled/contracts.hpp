@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -30,6 +31,15 @@ struct CascadeRound {
 };
 
 using CascadeRounds = std::vector<CascadeRound>;
+
+struct TurnSummary {
+    std::size_t round_count = 0;
+    std::size_t cleared_count = 0;
+    int score_delta = 0;
+};
+
+// 从一手的级联记录汇总轮数、消除颗数和得分。空记录返回全零。
+TurnSummary summarize_turn(const CascadeRounds& rounds);
 
 struct GameState {
     BoardSnapshot board{};
