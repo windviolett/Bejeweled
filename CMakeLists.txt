@@ -36,14 +36,22 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    # C 岗：游戏控制器单元测试
     add_executable(game_controller_tests tests/game_controller_tests.cpp)
     target_link_libraries(game_controller_tests PRIVATE bejeweled_core)
     add_test(NAME game_controller COMMAND game_controller_tests)
+
+    # E 岗：游戏状态快照管理单元测试
+    add_executable(move_history_tests tests/move_history_tests.cpp)
+    target_link_libraries(move_history_tests PRIVATE bejeweled_core)
+    add_test(NAME move_history COMMAND move_history_tests)
+
+    # D 岗：GameView 自测与联调
     if(WIN32)
         add_test(NAME game_view_selftest COMMAND gameview_demo --selftest)
         add_test(NAME game_view_playtest COMMAND gameview_demo --playtest)
 
-        # D 岗联调回归：真实控制器 + 真实匹配/补珠，使用本地 HistoryStub。
+        # D 岗联调回归：真实控制器 + 真实匹配/补珠
         add_executable(game_view_integration_tests tests/game_view_integration_tests.cpp)
         target_link_libraries(game_view_integration_tests PRIVATE bejeweled_view)
         add_test(NAME game_view_integration COMMAND game_view_integration_tests)
