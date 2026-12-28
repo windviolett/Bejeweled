@@ -24,8 +24,7 @@ if(WIN32)
     target_compile_definitions(bejeweled_view PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(bejeweled_view PUBLIC bejeweled_core PRIVATE user32 gdi32 gdiplus uuid)
 
-    # 其他模块完成后，显式构建该目标进行窗口联调。
-    add_executable(bejeweled WIN32 EXCLUDE_FROM_ALL src/main.cpp)
+    add_executable(bejeweled WIN32 src/main.cpp)
     target_link_libraries(bejeweled PRIVATE bejeweled_view)
 
     # D 岗离线自测 / 演示驱动：使用 GameActions 替身，不需要真实窗口。
@@ -36,6 +35,10 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(acceptance_tests tests/acceptance_tests.cpp)
+    target_link_libraries(acceptance_tests PRIVATE bejeweled_core)
+    add_test(NAME acceptance COMMAND acceptance_tests)
+
     # C 岗：游戏控制器单元测试
     add_executable(game_controller_tests tests/game_controller_tests.cpp)
     target_link_libraries(game_controller_tests PRIVATE bejeweled_core)

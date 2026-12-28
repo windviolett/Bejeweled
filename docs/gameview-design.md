@@ -40,7 +40,7 @@ class GameActions {
 
 ```cpp
 class GameView {
-    GameView(GameActions& game, std::wstring hint);     // hint 显示在底部提示区
+    GameView(GameActions& game, std::wstring hint);     // hint 显示在棋盘上方
     bool create(HINSTANCE instance);                    // 创建窗口；不调用 new_game()
     int  run(int show_command);                         // 显示窗口 + 消息循环
     HWND window() const noexcept;
@@ -135,7 +135,7 @@ std::vector<GemMotion> plan_fall(const ViewBoard& withHoles, const ViewBoard& af
 
 - 左键点格：未选中 → 选中（金色脉冲描边）；再点同格 → 取消；点相邻格 → 提交交换；点非相邻格 → 改选。
 - 底部自绘“撤销”“新局”按钮（与 `team-work.md` 的 D 岗要求对应）；`Ctrl+Z`、`R` 为快捷键。
-- 无效交换：`Bounce` + 底部提示“这两颗宝石交换后不能消除，请重新选择。”。
+- 无效交换：`Bounce` + 棋盘上方提示“这两颗宝石交换后不能消除，请重新选择。”。
 - 选中、`R`、`Ctrl+Z` 在动画期间被忽略；`F2` 显示格坐标与网格线；`空格` 加速/跳过。
 
 ## 5. 绘制
@@ -144,9 +144,10 @@ std::vector<GemMotion> plan_fall(const ViewBoard& withHoles, const ViewBoard& af
   窗口和 `--shot` 共用 `paint()`，离屏截图与真实界面一致。
 - **宝石图层**：宝石先合成到 `棋盘尺寸 + 24px` 的独立位图，再裁剪到圆角棋盘内贴回。新珠从棋盘
   上方落入时，超出棋盘的部分被那张位图自然裁掉，不依赖 `SetClip` 的坐标语义。
-- **字母路径**：宝石上的 R/G/Y/P/B 用 `GraphicsPath::AddString` 预生成轮廓后 `FillPath`，
+- **宝石切面**：五色分别采用八角、六边、菱形、钻形和近圆形轮廓。每种宝石预绘为一张 128×128 透明位图，动画复用同一份图像。
+- **F2 字母路径**：宝石上的 R/G/Y/P/B 用 `GraphicsPath::AddString` 预生成轮廓后 `FillPath`，
   不用 `DrawString`——字形路径能正确跟随缩放/消除动画。
-- **分层**：背景渐变 → 标题 → 分数/步数卡片 → 棋盘底板 → 36 格 → 宝石图层 → 选中高亮 →
+- **分层**：背景渐变 → 标题 → 分数、步数条和回合摘要 → 棋盘底板 → 36 格 → 宝石图层 → 选中高亮 →
   连击提示 → 撤销/新局按钮 → 底部提示 → 结算遮罩。布局常量集中在 `GameView` 的 `static constexpr`。
 - 10 张状态截图由 `gameview_demo --shot shots` 生成，见 `shots/` 与 `docs/test-record.md`。
 
@@ -160,14 +161,10 @@ std::vector<GemMotion> plan_fall(const ViewBoard& withHoles, const ViewBoard& af
 
 ## 7. 联调状态
 
-- **真实控制器**：`tests/game_view_integration_tests.cpp` 使用真实 `GameController` +
-  `MatchEngine` + `BoardModel`（E 的 `MoveHistory` 用本地 `HistoryStub` 代替），在
-  `project-design.md` 的固定棋盘上验证交换、30 分/19 步、显示层一致与 `Ctrl+Z` 撤销。
+- [五模块联调](../tests/game_view_integration_tests.cpp)连接正式的 `MoveHistory`，验证两类演示、两次撤销、重开、回合锁定和完整对局。加 `--capture` 可生成第 11–13 张图。
 - **替身独立验收**：`tests/fake_game_actions.*` 实现同一 `GameActions` 契约，供
   `--selftest / --playtest / --shot` 使用；其内部三消逻辑不是 `MatchEngine` 的正式实现。
-- **E 的 `MoveHistory`** 在 main 上仍是 TODO，因此正式 `bejeweled` 目标现在能编译，
-  但启动时 `new_game()` 会因 `MoveHistory::clear` 抛出而失败；E 合入实现后即可直接运行，
-  不需要改 `game_view.cpp`。D 岗的验收不依赖 E，已用替身与联调测试独立覆盖。
+- 使用与控制器相同的 `summarize_turn`，在动画结束或玩家跳过后显示摘要，撤销和重开时清除。
 
 ## 8. 文件清单
 
@@ -175,9 +172,9 @@ std::vector<GemMotion> plan_fall(const ViewBoard& withHoles, const ViewBoard& af
 include/bejeweled/game_view.hpp         D 的模块头文件（公开/验收接口）
 src/game_view.cpp                       D 的实现
 tests/fake_game_actions.hpp/.cpp        D 自测用 GameActions 替身（不属于正式模块）
-tests/game_view_integration_tests.cpp   D 视图 + 真实 A/B/C 的联调回归
+tests/game_view_integration_tests.cpp   D 视图 + 真实 A/B/C/E 的联调回归
 tools/gameview_demo.cpp                 离线自测/演示入口（--selftest / --playtest / --shot）
-shots/*.png                             10 张界面截图
+shots/*.png                             13 张界面截图
 docs/gameview-design.md                 本文件
 docs/test-record.md                     D 岗测试记录
 ```

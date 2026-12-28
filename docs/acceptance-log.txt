@@ -1,0 +1,52 @@
+Windows x64  |  MSVC 19.50  |  C++17  |  Release  |  Ninja
+Base 89f0505 + feat/ui-and-acceptance working tree
+
+ctest --test-dir build/accept --output-on-failure
+    Start 1: acceptance
+1/6 Test #1: acceptance .......................   Passed    0.14 sec
+    Start 2: game_controller
+2/6 Test #2: game_controller ..................   Passed    0.13 sec
+    Start 3: move_history
+3/6 Test #3: move_history .....................   Passed    0.13 sec
+    Start 4: game_view_selftest
+4/6 Test #4: game_view_selftest ...............   Passed    0.16 sec
+    Start 5: game_view_playtest
+5/6 Test #5: game_view_playtest ...............   Passed    0.03 sec
+    Start 6: game_view_integration
+6/6 Test #6: game_view_integration ............   Passed    0.14 sec
+
+100% tests passed, 0 tests failed out of 6
+
+Total Test time (real) =   0.74 sec
+
+acceptance_tests.exe
+TC-01 no match, diagonal, repeated cell, non-adjacent: unchanged
+TC-04 all 20 edge pairs exchanged, 24 out-of-board inputs rejected
+TC-02 T match: 5 unique cells, 5 refills, 50 points, 19 moves
+TC-03 BBB then RRR: 2 rounds, 6 refills, 60 points, 19 moves, both boards verified
+
+game_view_integration_tests.exe --capture
+  [ ok ] 初始显示层 == 模型
+  [ ok ] TC-01 无效交换回弹，状态、补珠和撤销栈不变
+  [ ok ] 真实控制器下有效交换启动动画
+  [ ok ] 动画期间 R / Ctrl+Z 不改变真实控制器状态
+  [ ok ] 动画播完后显示层 == 模型
+  [ ok ] 固定棋盘一手得 30 分
+  [ ok ] 固定棋盘一手只扣 1 步
+  [ ok ] 一手后游戏尚未结束
+  [ ok ] 第二次有效交换累积至 60 分、18 步
+  [ ok ] TC-05 Ctrl+Z 撤销后恢复全部状态和画面
+  [ ok ] TC-06 再点击撤销，回到初盘
+  [ ok ] TC-07 没有历史时撤销不改变状态
+  [ ok ] TC-03 两轮级联 60 分只扣一步，画面与模型一致
+  [ ok ] TC-08 重开恢复初盘、补珠序列和步数，清空历史
+五模块整局回放：20 手，840 分，剩 0 步
+  [ ok ] 正常结算并显示结算界面
+  [ ok ] 结算后撤销，恢复最后一手之前的棋盘和状态
+联调回归：0 项失败
+
+gameview_demo.exe --playtest (GameActions test double)
+== 整局回放 ==
+  进行了 20 手，显示层与模型始终一致
+  已结算，最终分数 890，剩余步数 0
+  通过

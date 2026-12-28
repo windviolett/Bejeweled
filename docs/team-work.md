@@ -2,19 +2,21 @@
 
 ## 当前进度
 
-已确定玩法、五人分工和 C++ 接口。A 的 `BoardModel`、B 的 `MatchEngine`、C 的回合控制/摘要/启动入口、D 的 `GameView` 已合入 main；D 已用 `GameActions` 替身和真实控制器联调测试完成独立验收。E 的 `MoveHistory` 仍待实现，正式窗口联调需等待 E 合入。
+A 至 E 的五个模块均已合入主分支。当前验收版通过 6 组自动化测试，包括真实撤销栈与界面的整局离屏联调。正式窗口仍待现场人工操作确认。见[测试结果](test-cases.md)和[贡献证据](contributions.md)。
+
+课件第 2 页列出 3–4 人一组，本项目按实际五人分工记录，提交前需向老师确认五人组安排。
 
 ## 五人分工
 
 用 A–E 暂代组员姓名。每人负责表中模块的头文件和源文件。棋盘规则与可复用的固定输入见[项目设计文档](project-design.md)。
 
-| 成员 | 功能分支 | 负责模块与源码 |
+| 成员 | 分工分支 | 负责模块与源码 |
 |---|---|---|
 | A | `feat/board-model` | `BoardModel` [源码](../src/board_model.cpp) |
 | B | `feat/match-engine` | `MatchEngine` [源码](../src/match_engine.cpp) |
 | C | `feat/game-controller` | `GameController`、启动接线 [源码](../src/game_controller.cpp) |
 | D | `feat/game-view` | `GameView` [源码](../src/game_view.cpp) |
-| E | `feat/history-and-tests` | `MoveHistory`、回归用例 [源码](../src/move_history.cpp) |
+| E | `feat/move-history` | `MoveHistory`、回归用例 [源码](../src/move_history.cpp) |
 
 ### A 棋盘和补珠
 
@@ -34,7 +36,7 @@
 - `new_game` 筛出可走初盘，设置 0 分和 20 步，清空历史。连续 100 个候选盘都无解时抛出 `std::runtime_error`，原局和撤销记录保持不变。D 在重开按钮的处理函数中捕获该异常并提示玩家重试。
 - `try_swap` 只对有效手保存旧状态、累计各轮得分和扣一步。步尽或最终棋盘无合法走法时标记结算。`undo` 根据 E 返回的快照恢复分数、步数、棋盘和结束状态。
 - 回合摘要由 C 实现。`summarize_turn` 将各轮消除记录汇总为轮数、颗数和本手得分，供 `try_swap` 计分和 D 的界面反馈使用。可用设计文档中的空记录与两轮消除用例验收。
-- [Windows 入口](../src/main.cpp)在创建界面前初始化新局。联调时显式构建 `bejeweled` 目标。
+- [Windows 入口](../src/main.cpp)在创建界面前初始化新局。Windows 默认构建 `bejeweled` 目标。
 - [独立测试](../tests/game_controller_tests.cpp)使用固定棋盘工厂、`MatchRules` 和 `UndoHistory` 的替身，覆盖无效手、级联计分、结算、连续撤销和重开。启用 `BUILD_TESTING` 后构建 `game_controller_tests`，对应的 CTest 用例名为 `game_controller`。
 
 ### D 窗口、操作和动画

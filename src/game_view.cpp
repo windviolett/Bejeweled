@@ -20,12 +20,12 @@ constexpr float kPi = 3.14159265358979f;
 constexpr int kLayerPad = 12;  // 宝石图层的四周留白，容纳投影与缩放
 
 // 底部两个自绘按钮的位置（与 paint / handle_click 共用）。
-constexpr float kButtonWidth = 112.0f;
-constexpr float kButtonHeight = 34.0f;
+constexpr float kButtonWidth = 208.0f;
+constexpr float kButtonHeight = 44.0f;
 constexpr float kButtonGap = 16.0f;
 constexpr float kUndoButtonX = (GameView::kClientWidth - (2.0f * kButtonWidth + kButtonGap)) * 0.5f;
 constexpr float kNewGameButtonX = kUndoButtonX + kButtonWidth + kButtonGap;
-constexpr float kButtonY = 596.0f;
+constexpr float kButtonY = 609.f;
 constexpr float kOverlayButtonX = 156.0f;
 constexpr float kOverlayButtonY = 414.0f;
 constexpr float kOverlayButtonW = 208.0f;
@@ -88,13 +88,84 @@ void stroke_round(Graphics& g, RectF r, float radius, Color c, float width) {
 
 Color gem_base(ViewGem gem) {
     switch (gem) {
-        case ViewGem::red: return Color(255, 233, 84, 96);
-        case ViewGem::green: return Color(255, 72, 196, 138);
-        case ViewGem::yellow: return Color(255, 243, 190, 72);
-        case ViewGem::purple: return Color(255, 156, 126, 226);
-        case ViewGem::blue: return Color(255, 70, 138, 236);
+        case ViewGem::red: return Color(255, 55, 97);
+        case ViewGem::green: return Color(12, 213, 156);
+        case ViewGem::yellow: return Color(255, 185, 30);
+        case ViewGem::purple: return Color(174, 91, 255);
+        case ViewGem::blue: return Color(32, 152, 255);
         default: return Color(0, 0, 0, 0);
     }
+}
+
+// 五颗宝石使用不同剪影。以两倍分辨率预绘切面，逐帧只做缩放和透明度变换。
+void sparkle(Graphics& g, float x, float y, float r, Color color) {
+    const float d = r * 0.24f;
+    PointF points[] = {{x,y-r},{x+d,y-d},{x+r,y},{x+d,y+d},
+                       {x,y+r},{x-d,y+d},{x-r,y},{x-d,y-d}};
+    SolidBrush brush(color);
+    g.FillPolygon(&brush, points, 8);
+}
+
+std::unique_ptr<Bitmap> make_jewel(ViewGem gem) {
+    const Color base = gem_base(gem);
+    const Color white(255, 255, 255);
+    const Color dark(16, 8, 54);
+    std::vector<PointF> rim;
+    switch (gem) {
+        case ViewGem::red:
+            rim = {{-14,-23},{14,-23},{23,-14},{23,14},{14,23},{-14,23},{-23,14},{-23,-14}};
+            break;
+        case ViewGem::green:
+            rim = {{0,-26},{22,-13},{22,13},{0,26},{-22,13},{-22,-13}};
+            break;
+        case ViewGem::yellow:
+            rim = {{0,-26},{26,0},{0,26},{-26,0}};
+            break;
+        case ViewGem::purple:
+            rim = {{-14,-20},{14,-20},{26,-6},{0,25},{-26,-6}};
+            break;
+        default:
+            for (int i = 0; i < 12; ++i) {
+                const float angle = (i - 3) * kPi / 6;
+                rim.emplace_back(24 * std::cos(angle), 24 * std::sin(angle));
+            }
+    }
+
+    auto sprite = std::make_unique<Bitmap>(128, 128, PixelFormat32bppPARGB);
+    Graphics g(sprite.get());
+    g.Clear(Color(0,0,0,0));
+    g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.TranslateTransform(64, 64);
+    g.ScaleTransform(2, 2);
+    const int count = static_cast<int>(rim.size());
+    SolidBrush shadow(Color(145, 2, 5, 26));
+    g.TranslateTransform(0, 3);
+    g.FillPolygon(&shadow, rim.data(), count);
+    g.TranslateTransform(0, -3);
+    SolidBrush under(base);
+    g.FillPolygon(&under, rim.data(), count);
+    std::vector<PointF> crown;
+    for (PointF p : rim) crown.emplace_back(p.X * 0.59f, p.Y * 0.59f - 2.0f);
+    for (int i = 0; i < count; ++i) {
+        const int j = (i + 1) % count;
+        const float light = -(rim[i].Y + rim[j].Y + 0.55f * (rim[i].X + rim[j].X)) / 50;
+        const Color side = blend(base, light > 0 ? white : dark, std::abs(light) * 0.54f);
+        PointF panel[] = {rim[i],rim[j],crown[j],crown[i]};
+        SolidBrush facet(side);
+        g.FillPolygon(&facet, panel, 4);
+        PointF triangle[] = {rim[i],crown[j],crown[i]};
+        SolidBrush glint(blend(side, i % 2 ? white : dark, 0.21f));
+        g.FillPolygon(&glint, triangle, 3);
+    }
+    LinearGradientBrush face(PointF(-8,-16), PointF(7,16),
+                             blend(base, white, 0.42f), blend(base, dark, 0.19f));
+    g.FillPolygon(&face, crown.data(), count);
+    Pen border(blend(base, white, 0.38f), 0.85f);
+    g.DrawPolygon(&border, rim.data(), count);
+    Pen inner(Color(118,255,255,255), 0.8f);
+    g.DrawPolygon(&inner, crown.data(), count);
+    sparkle(g, -8, -10, 4.2f, Color(236,255,255,255));
+    return sprite;
 }
 
 const wchar_t* gem_letter(ViewGem gem) {
@@ -185,18 +256,19 @@ GameView::GameView(GameActions& game, std::wstring hint)
         family_ = FontFamily::GenericSansSerif();
     }
 
-    font_title_.reset(new Font(family_, 26.0f, FontStyleBold, UnitPixel));
-    font_sub_.reset(new Font(family_, 12.0f, FontStyleRegular, UnitPixel));
-    font_label_.reset(new Font(family_, 12.0f, FontStyleRegular, UnitPixel));
-    font_value_.reset(new Font(family_, 26.0f, FontStyleBold, UnitPixel));
-    font_hint_.reset(new Font(family_, 11.0f, FontStyleRegular, UnitPixel));
-    font_button_.reset(new Font(family_, 13.0f, FontStyleBold, UnitPixel));
+    font_title_.reset(new Font(family_, 29.0f, FontStyleBold, UnitPixel));
+    font_sub_.reset(new Font(family_, 14.0f, FontStyleRegular, UnitPixel));
+    font_label_.reset(new Font(family_, 14.0f, FontStyleRegular, UnitPixel));
+    font_value_.reset(new Font(family_, 29.0f, FontStyleBold, UnitPixel));
+    font_hint_.reset(new Font(family_, 12.0f, FontStyleRegular, UnitPixel));
+    font_button_.reset(new Font(family_, 16.0f, FontStyleBold, UnitPixel));
     font_over_.reset(new Font(family_, 30.0f, FontStyleBold, UnitPixel));
     font_big_.reset(new Font(family_, 48.0f, FontStyleBold, UnitPixel));
 
     // 预生成字母轮廓：原点居中，随宝石一起缩放。
     const float side = kCell * 0.74f;
     for (int id = 1; id <= 5; ++id) {
+        jewels_[id] = make_jewel(static_cast<ViewGem>(id));
         StringFormat format;
         format.SetAlignment(StringAlignmentCenter);
         format.SetLineAlignment(StringAlignmentCenter);
@@ -242,6 +314,7 @@ float GameView::cell_cy(double row) {
 // ---------------------------------------------------------------------------
 void GameView::reset_view() {
     display_ = make_view_board(game_.state().board);
+    summary_ = {};
     rounds_.clear();
     round_index_ = 0;
     cleared_.clear();
@@ -389,16 +462,8 @@ void GameView::skip_animation() {
         fast_ = !fast_;
         return;
     }
-    // 直接把显示层拉到模型终态。
     display_ = make_view_board(game_.state().board);
-    phase_ = Phase::Idle;
-    rounds_.clear();
-    round_index_ = 0;
-    cleared_.clear();
-    fall_motions_.clear();
-    input_locked_ = false;
-    refresh_stats();
-    over_ = game_.state().finished;
+    finish_turn();
     render();
 }
 
@@ -433,6 +498,8 @@ void GameView::commit_swap(Cell a, Cell b) {
 }
 
 void GameView::start_cascade_animation(BoardSnapshot swapped_board, CascadeRounds rounds) {
+    message_until_ = 0;
+    summary_ = summarize_turn(rounds);
     swap_result_ = make_view_board(swapped_board);
     rounds_.clear();
     rounds_.reserve(rounds.size());
@@ -580,67 +647,76 @@ void GameView::paint(Graphics& g, int width, int height) {
 }
 
 void GameView::draw_background(Graphics& g, int width, int height) const {
-    const RectF full(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
-    LinearGradientBrush bg(full, Color(255, 20, 24, 37), Color(255, 9, 11, 18),
-                           LinearGradientModeVertical);
+    const RectF full(0, 0, static_cast<float>(width), static_cast<float>(height));
+    LinearGradientBrush bg(full, Color(35, 35, 83), Color(9, 14, 35), LinearGradientModeVertical);
     g.FillRectangle(&bg, full);
-
-    GraphicsPath glow;
-    glow.AddEllipse(width * 0.5f - 280.0f, -220.0f, 560.0f, 400.0f);
-    PathGradientBrush soft(&glow);
-    soft.SetCenterColor(Color(48, 74, 122, 255));
-    Color surround[1] = {Color(0, 74, 122, 255)};
-    int count = 1;
-    soft.SetSurroundColors(surround, &count);
-    g.FillPath(&soft, &glow);
+    // 星点使用固定坐标，不改变补珠随机序列。
+    for (int i = 1; i <= 85; ++i) {
+        const float x = static_cast<float>((i * 173 + i * i * 5) % width);
+        const float y = static_cast<float>((i * 277 + 7 * i * i) % height);
+        if (x > 38 && x < 482 && y > 16) continue;
+        sparkle(g, x, y, i % 3 ? 1.4f : 3.2f, Color(118,164,192,255));
+    }
 }
 
 void GameView::draw_header(Graphics& g) const {
-    draw_text(g, L"宝石消消乐", font_title_.get(), RectF(28.0f, 18.0f, 300.0f, 36.0f),
-              Color(255, 240, 244, 252), 0);
-    draw_text(g, L"数据结构综合实训 · 专题 06 · 6×6 五色三消", font_sub_.get(),
-              RectF(28.0f, 54.0f, 460.0f, 18.0f), Color(255, 122, 134, 153), 0);
-
-    // 右上角标识
-    const RectF badge(420.0f, 22.0f, 72.0f, 24.0f);
-    fill_round(g, badge, 12.0f, Color(255, 28, 34, 50));
-    stroke_round(g, badge, 12.0f, Color(255, 43, 51, 70), 1.0f);
-    draw_text(g, L"GameView", font_hint_.get(), badge, Color(255, 128, 140, 160), 1);
+    const Color gold(255,217,131);
+    draw_text(g, L"宝石消消乐", font_title_.get(), RectF(120, 14, 280, 44),
+              Color(255,244,218), 1);
+    Pen line(Color(142,241,201,134), 1.2f);
+    for (float side : {-1.f, 1.f}) {
+        g.DrawLine(&line, 260+side*124, 37.f, 260+side*211, 37.f);
+        sparkle(g, 260+side*111, 37, 9, gold);
+        sparkle(g, 260+side*98, 29, 3, gold);
+    }
 }
 
 void GameView::draw_stats(Graphics& g) {
-    const bool score_flash = (now_ms_ - score_changed_at_) < 420;
-    const float flash = score_flash ? (1.0f - static_cast<float>(now_ms_ - score_changed_at_) / 420.0f)
-                                    : 0.0f;
-    const Color score_color = blend(Color(255, 240, 244, 252), Color(255, 255, 206, 92), flash);
+    const Color gold(255,216,116);
+    const Color ice = moves_shown_ <= 3 ? Color(255,132,121) : Color(131,237,229);
+    const Color label(203,210,242);
+    const float flash = std::max(0.f, 1.f - static_cast<float>(now_ms_ - score_changed_at_) / 420);
+    draw_text(g, L"当前得分", font_label_.get(), RectF(44, 66, 90, 42), label, 0);
+    draw_text(g, std::to_wstring(score_shown_), font_value_.get(), RectF(116, 65, 126, 42),
+              blend(gold, Color(255,255,255), flash), 2);
+    Pen divider(Color(96,166,178,236), 1.f);
+    g.DrawLine(&divider, 260, 76, 260, 99);
+    draw_text(g, L"剩余步数", font_label_.get(), RectF(278, 66, 100, 42), label, 0);
+    draw_text(g, std::to_wstring(moves_shown_), font_value_.get(), RectF(382, 65, 94, 42), ice, 2);
 
-    const RectF card_score(28.0f, 88.0f, 222.0f, 62.0f);
-    const RectF card_moves(270.0f, 88.0f, 222.0f, 62.0f);
-
-    auto card = [&](const RectF& r) {
-        fill_round(g, r, 14.0f, Color(255, 24, 29, 43));
-        stroke_round(g, r, 14.0f, Color(255, 36, 43, 61), 1.0f);
-    };
-    card(card_score);
-    card(card_moves);
-
-    draw_text(g, L"分数", font_label_.get(), RectF(44.0f, 96.0f, 120.0f, 16.0f),
-              Color(255, 122, 134, 153), 0);
-    draw_text(g, std::to_wstring(score_shown_), font_value_.get(),
-              RectF(44.0f, 112.0f, 190.0f, 34.0f), score_color, 0);
-
-    draw_text(g, L"剩余步数", font_label_.get(), RectF(286.0f, 96.0f, 120.0f, 16.0f),
-              Color(255, 122, 134, 153), 0);
-    const Color moves_color = moves_shown_ <= 3 ? Color(255, 244, 126, 120)
-                                                : Color(255, 240, 244, 252);
-    draw_text(g, std::to_wstring(moves_shown_), font_value_.get(),
-              RectF(286.0f, 112.0f, 190.0f, 34.0f), moves_color, 0);
+    constexpr float gap = 4;
+    constexpr float unit = (432.f + gap) / kMoveLimit;
+    for (int i = 0; i < kMoveLimit; ++i) {
+        fill_round(g, RectF(44 + unit * i, 112, unit - gap, 5), 2.5f,
+                   i < moves_shown_ ? ice : Color(65, 72, 113));
+    }
+    std::wstring status = hint_;
+    Color tint = label;
+    if (has_selection_) {
+        status = L"选择相邻宝石交换，再点一次取消";
+    } else if (phase_ == Phase::Bounce || now_ms_ < message_until_) {
+        status = message_;
+        tint = Color(255,184,158);
+    } else if (input_locked_) {
+        status = L"消除中    ·    按空格跳过动画";
+    } else if (summary_.round_count > 0) {
+        status.clear();
+        if (summary_.round_count > 1) {
+            status = L"连消 " + std::to_wstring(summary_.round_count) + L" 轮     ·     ";
+        }
+        status += L"消除 " + std::to_wstring(summary_.cleared_count) + L" 颗     ·     +" +
+                  std::to_wstring(summary_.score_delta) + L" 分";
+        tint = gold;
+    }
+    draw_text(g, status, font_sub_.get(), RectF(32,121,456,32), tint, 1);
 }
 
 void GameView::draw_board_panel(Graphics& g) const {
-    const RectF panel(44.0f, 156.0f, 432.0f, 432.0f);
-    fill_round(g, panel, 20.0f, Color(255, 19, 24, 36));
-    stroke_round(g, panel, 20.0f, Color(255, 34, 41, 58), 1.2f);
+    const RectF panel(44,156,432,432);
+    fill_round(g, RectF(44,162,432,432), 20, Color(110,2,7,22));
+    fill_round(g, panel, 20, Color(11,16,42));
+    stroke_round(g, panel, 20, Color(109,125,196), 1.6f);
+    stroke_round(g, RectF(48,160,424,424), 17, Color(48,56,103), 1.f);
 }
 
 void GameView::draw_cells(Graphics& g) const {
@@ -652,7 +728,8 @@ void GameView::draw_cells(Graphics& g) const {
                              static_cast<float>(kCell) - 10.0f);
             const bool hovered = has_hover_ && hover_.row == r && hover_.col == c &&
                                  !input_locked_ && phase_ == Phase::Idle && !over_;
-            const Color tint = hovered ? Color(255, 33, 40, 56) : Color(255, 26, 31, 46);
+            const Color tint = hovered ? Color(65,78,136)
+                                       : ((r+c)%2 ? Color(28,36,72) : Color(34,43,83));
             fill_round(g, cell, 13.0f, tint);
         }
     }
@@ -755,48 +832,30 @@ void GameView::draw_gems(Graphics& g) {
 void GameView::draw_gem(Graphics& g, float cx, float cy, ViewGem gem, float alpha,
                         float scale) const {
     if (gem == ViewGem::empty || alpha <= 0.02f || scale <= 0.02f) return;
-
-    const Color base = gem_base(gem);
-    const float side = kCell * 0.74f;
-
-    GraphicsState st = g.Save();
-    g.TranslateTransform(cx, cy);
-    g.ScaleTransform(scale, scale);
-
-    const RectF body(-side * 0.5f, -side * 0.5f, side, side);
-    const float radius = side * 0.30f;
-
-    RectF shadow = body;
-    shadow.Y += 3.0f;
-    fill_round(g, shadow, radius, Color(static_cast<BYTE>(alpha * 70.0f), 0, 0, 0));
-
-    GraphicsPath path;
-    make_round_rect(path, body, radius);
-    LinearGradientBrush paint(
-        body, as_alpha(blend(base, Color(255, 255, 255, 255), 0.42f), alpha),
-        as_alpha(blend(base, Color(255, 0, 0, 0), 0.32f), alpha), LinearGradientModeVertical);
-    g.FillPath(&paint, &path);
-
-    // 顶部光泽：裁剪在宝石轮廓内的渐隐亮带，别盖住字母。
-    {
-        GraphicsState sheen_state = g.Save();
-        g.SetClip(&path);
-        const RectF sheen_rect(-side * 0.5f, -side * 0.5f, side, side * 0.58f);
-        LinearGradientBrush sheen(
-            sheen_rect, Color(static_cast<BYTE>(alpha * 92.0f), 255, 255, 255),
-            Color(0, 255, 255, 255), LinearGradientModeVertical);
-        g.FillRectangle(&sheen, sheen_rect);
-        g.Restore(sheen_state);
+    const auto index = static_cast<std::size_t>(gem);
+    if (show_grid_) {
+        cy += 6.f;
+        scale *= 0.82f;
     }
-
-    Pen edge(as_alpha(blend(base, Color(255, 0, 0, 0), 0.50f), alpha), 1.6f);
-    g.DrawPath(&edge, &path);
-
-    SolidBrush letter_brush(Color(static_cast<BYTE>(alpha * 118.0f), 255, 255, 255));
-    const auto index = static_cast<std::size_t>(static_cast<int>(gem));
-    g.FillPath(&letter_brush, &letter_paths_[index]);
-
-    g.Restore(st);
+    const float size = 64.f * scale;
+    const RectF target(cx - size/2, cy - size/2, size, size);
+    ImageAttributes opacity;
+    if (alpha < 1.f) {
+        ColorMatrix matrix = {};
+        for (int i = 0; i < 5; ++i) matrix.m[i][i] = 1.f;
+        matrix.m[3][3] = alpha;
+        opacity.SetColorMatrix(&matrix);
+    }
+    g.DrawImage(jewels_[index].get(), target, 0, 0, 128, 128, UnitPixel,
+                alpha < 1.f ? &opacity : nullptr);
+    if (show_grid_) {
+        GraphicsState st = g.Save();
+        g.TranslateTransform(cx, cy);
+        g.ScaleTransform(scale, scale);
+        SolidBrush letter(as_alpha(Color(20, 14, 52), alpha));
+        g.FillPath(&letter, &letter_paths_[index]);
+        g.Restore(st);
+    }
 }
 
 void GameView::draw_selection(Graphics& g) const {
@@ -850,9 +909,9 @@ void GameView::draw_grid_debug(Graphics& g) const {
         for (int c = 0; c < kBoardSize; ++c) {
             draw_text(g, L"(" + std::to_wstring(r) + L"," + std::to_wstring(c) + L")",
                       font_hint_.get(),
-                      RectF(static_cast<float>(kBoardX + c * kCell) + 4.0f,
-                            static_cast<float>(kBoardY + r * kCell) + 3.0f, 60.0f, 12.0f),
-                      Color(190, 150, 200, 255), 0);
+                      RectF(static_cast<float>(kBoardX + c * kCell),
+                            static_cast<float>(kBoardY + r * kCell) + 1.f, kCell, 16.f),
+                      Color(212, 228, 255), 1);
         }
     }
 }
@@ -881,27 +940,14 @@ void GameView::draw_buttons(Graphics& g) const {
         }
     };
 
-    draw(kUndoButtonX, L"撤销", false);
-    draw(kNewGameButtonX, L"新局", true);
+    draw(kUndoButtonX, L"撤销上一步", false);
+    draw(kNewGameButtonX, L"开始新局", true);
 }
 
 void GameView::draw_footer(Graphics& g) const {
-    std::wstring line1;
-    if (input_locked_) {
-        line1 = L"动画播放中 · 棋盘输入已锁定";
-    } else if (now_ms_ < message_until_) {
-        line1 = message_;
-    } else if (!hint_.empty()) {
-        line1 = hint_;
-    } else {
-        line1 = L"点击两颗相邻宝石交换 · 再点一次取消";
-    }
-    draw_text(g, line1, font_sub_.get(),
-              RectF(0.0f, 640.0f, static_cast<float>(kClientWidth), 18.0f),
-              Color(255, 112, 124, 144), 1);
-    draw_text(g, L"Ctrl+Z 撤销　R 新局　F2 网格　空格 加速/跳过", font_hint_.get(),
-              RectF(0.0f, 662.0f, static_cast<float>(kClientWidth), 18.0f),
-              Color(255, 82, 92, 110), 1);
+    draw_text(g, fast_ ? L"Ctrl+Z 撤销　 R 新局　 F2 坐标　 空格 恢复原速"
+                       : L"Ctrl+Z 撤销　 R 新局　 F2 坐标　 空格 加速 / 跳过",
+              font_hint_.get(), RectF(0, 660, kClientWidth, 30), Color(166,180,217), 1);
 }
 
 void GameView::draw_overlay(Graphics& g, int width, int height) const {
@@ -918,9 +964,10 @@ void GameView::draw_overlay(Graphics& g, int width, int height) const {
               Color(255, 122, 134, 153), 1);
     draw_text(g, std::to_wstring(score_shown_), font_big_.get(),
               RectF(card.X, card.Y + 94.0f, card.Width, 58.0f), Color(255, 255, 206, 92), 1);
-    draw_text(g, L"点击下方按钮开始新的一局", font_hint_.get(),
+    draw_text(g, moves_shown_ == 0 ? L"步数已用完    ·    Ctrl+Z 撤销上一步"
+                                    : L"没有可交换的宝石    ·    Ctrl+Z 撤销上一步", font_sub_.get(),
               RectF(card.X, card.Y + 176.0f, card.Width, 18.0f),
-              Color(255, 110, 122, 142), 1);
+              Color(190,207,231), 1);
 
     const RectF button(156.0f, 414.0f, 208.0f, 48.0f);
     LinearGradientBrush fill(button, Color(255, 255, 214, 110), Color(255, 238, 176, 62),
@@ -928,7 +975,7 @@ void GameView::draw_overlay(Graphics& g, int width, int height) const {
     GraphicsPath path;
     make_round_rect(path, button, 14.0f);
     g.FillPath(&fill, &path);
-    draw_text(g, L"重新开始", font_value_.get(), button, Color(255, 34, 26, 8), 1);
+    draw_text(g, L"重新开始", font_button_.get(), button, Color(255, 34, 26, 8), 1);
 }
 
 // ---------------------------------------------------------------------------

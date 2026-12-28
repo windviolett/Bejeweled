@@ -1,0 +1,23 @@
+89f0505  2026-12-21  StarX-rain  Merge pull request #6 from windviolett/feat/move-history
+9afd17c  2026-12-21  StarX-rain  Merge branch 'main' into feat/move-history
+c5360c6  2026-12-18  StarX-rain  Update .gitignore
+87462d3  2026-12-18  StarX-rain  feat: implement MoveHistory and unit tests
+766cec8  2026-12-18  foll-er  Merge pull request #5 from windviolett/feat/game-view
+c5a696d  2026-12-18  windviolett  docs(view): 补充 D 岗设计说明、验收记录与 10 张界面截图
+f912821  2026-12-18  windviolett  test(view): 增加替身自检、整局回放和真实控制器联调回归
+33c069c  2026-12-18  windviolett  feat(view): 实现 GameView 绘制、交互与级联动画
+c127f8d  2026-12-18  windviolett  合并 feat/game-controller 到 main，接入回合控制、摘要和 Windows 入口
+d6af481  2026-12-18  pommee  Refactor BoardModel methods for clarity and functionality
+25e4fe9  2026-12-18  Marjay Ma  Merge pull request #4 from windviolett/feat/match-engine
+b118e62  2026-12-18  marjayma665-RGB  feat(match-engine): implement match scanning, cascade and legal move detection
+c288232  2026-12-18  windviolett  实现 C 的回合控制、回合摘要、Windows 入口和独立测试
+1636539  2026-12-18  windviolett  将回合摘要纳入 C 的分工
+28229df  2026-12-06  StarX-rain  测试用例文档
+37ad663  2026-12-06  windviolett  补齐 C++ 模块函数骨架与五人实施说明
+95c9fc6  2026-12-04  windviolett  Merge pull request #3 from windviolett/chore/project-skeleton
+0ce5547  2026-12-04  windviolett  Keep the C++ project skeleton and project documents
+0594c36  2026-12-04  windviolett  Merge pull request #2 from windviolett/codex/cpp-scaffold
+79e1a75  2026-12-04  windviolett  Migrate the project scaffold to C++17
+a145d23  2026-12-04  windviolett  Merge pull request #1 from windviolett/codex/project-scaffold
+df43799  2026-12-04  windviolett  F1: Scaffold the Bejeweled team project
+17ea361  2026-12-04  windviolett  Initial commit

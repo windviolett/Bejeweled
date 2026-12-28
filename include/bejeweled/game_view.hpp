@@ -175,6 +175,8 @@ private:
     // 宝石上的字母用字形轮廓而不是 DrawString —— GDI+ 在缩放变换下渲染
     // 文字会出现镜像，用路径填充既绕开这个问题，也能跟着缩放走。
     std::array<Gdiplus::GraphicsPath, 6> letter_paths_;
+    std::array<std::unique_ptr<Gdiplus::Bitmap>, 6> jewels_;
+    TurnSummary summary_{};
 
     // 宝石单独合成到一块棋盘大小的图层上：新珠从棋盘上方落入时，
     // 超出棋盘的部分被那张位图自然裁掉，不依赖 SetClip 的坐标语义。

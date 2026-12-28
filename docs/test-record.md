@@ -1,4 +1,6 @@
-# GameView 测试记录
+# GameView 初版测试记录
+
+> 以下保留 D 分支当时的测试环境与结果。本轮已接入正式撤销栈，使用 MSVC 复测。最新结果以[验收表](test-cases.md)和[自动化日志](acceptance-log.txt)为准。
 
 > 记录人：D　模块：`GameView`　分支：`feat/game-view`
 > 对应 `team-work.md`：「每人保留本模块的提交、PR 和验收记录。记录初盘、操作、预期与实际结果。」
@@ -102,7 +104,7 @@ cmake --build build --target bejeweled     # 正式入口（EXCLUDE_FROM_ALL）
 
 **预期**：第 2 行形成 `R R R`，第 1 轮消除 3 颗；补珠后触发第 2 轮，界面出现“连击 ×2”；
 各轮累加得分，一手只扣 1 步；结束后显示层 == 模型。
-**实际**：级联两轮共消除 12 颗、得 120 分、剩 19 步；第 2 轮显示“连击 ×2”
+**实际**：当前离屏截图记录级联三轮共消除 12 颗、得 120 分、剩 19 步；第 2 轮显示“连击 ×2”
 （`shots/09-combo.png`），落定后显示层与模型一致（`shots/10-cascade-settled.png`）。
 
 ## 8. 界面截图
@@ -128,7 +130,7 @@ cmake --build build --target bejeweled     # 正式入口（EXCLUDE_FROM_ALL）
 |---|---|---|
 | TC-01 无效交换回退 | `--selftest` 替身“无效交换不动棋盘、分数和步数”；窗口路径由 `Bounce` 回弹并提示重新选择 | D 视图路径已覆盖；规则正确性由 C/B 负责 |
 | TC-02 交叉匹配去重 | 视图按 `CascadeRound::cleared` 原样播放、不做二次去重；是否重复播放取决于 B 的 `find_matches` 去重 | 依赖 B，联调时用 B 的十字用例确认 |
-| TC-03 连续级联 | 固定初盘两轮消除、连击 ×2、`--playtest` 20 手 | 已覆盖 |
+| TC-03 连续级联 | 固定初盘多轮消除、连击 ×2、`--playtest` 20 手 | 已覆盖 |
 | TC-04 边界格 | `--selftest` 中 `cell_at` 的边界断言；点击棋盘外/非相邻格不会越界或提交 | D 坐标层已覆盖；越界交换的规则判断属 A/B |
 | TC-05 撤销恢复 | `--selftest` 替身撤销；联调测试在真实控制器上 Ctrl+Z 恢复 0 分/20 步并同步显示层 | 已覆盖（视图路径） |
 | TC-06 连续撤销（LIFO） | `GameController` CTest 覆盖；视图每次 Ctrl+Z 只调一次 `undo()` 并 `reset_view()` | 控制器已覆盖；视图验证单次路径 |
