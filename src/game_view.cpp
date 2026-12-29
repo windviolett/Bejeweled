@@ -17,7 +17,28 @@ namespace bejeweled {
 namespace {
 
 constexpr float kPi = 3.14159265358979f;
-constexpr int kLayerPad = 12;  // 宝石图层的四周留白，容纳投影与缩放
+
+// 棋盘保持逻辑坐标，绘制和鼠标命中共用居中的等比变换。
+struct Viewport {
+    float scale;
+    float x;
+    float y;
+
+    Viewport(int width, int height)
+        : scale(std::min(static_cast<float>(width) / GameView::kClientWidth,
+                         static_cast<float>(height) / GameView::kClientHeight)),
+          x((width - GameView::kClientWidth * scale) / 2.f),
+          y((height - GameView::kClientHeight * scale) / 2.f) {}
+};
+
+POINT logical_point(HWND hwnd, LPARAM position) {
+    RECT client{};
+    GetClientRect(hwnd, &client);
+    const Viewport v(client.right, client.bottom);
+    if (v.scale <= 0) return {-1, -1};
+    return {static_cast<LONG>(std::floor((GET_X_LPARAM(position) - v.x) / v.scale)),
+            static_cast<LONG>(std::floor((GET_Y_LPARAM(position) - v.y) / v.scale))};
+}
 
 // 底部两个自绘按钮的位置（与 paint / handle_click 共用）。
 constexpr float kButtonWidth = 208.0f;
@@ -276,9 +297,6 @@ GameView::GameView(GameActions& game, std::wstring hint)
         letter_paths_[static_cast<std::size_t>(id)].AddString(
             gem_letter(static_cast<ViewGem>(id)), 1, family_, FontStyleBold, 21.0f, box, &format);
     }
-
-    gem_layer_.reset(new Bitmap(kColsPx + kLayerPad * 2, kRowsPx + kLayerPad * 2,
-                                PixelFormat32bppPARGB));
 
     reset_view();
 }
@@ -610,31 +628,28 @@ void GameView::draw_text(Graphics& g, const std::wstring& text, const Font* font
 }
 
 void GameView::paint(Graphics& g, int width, int height) {
+    if (width <= 0 || height <= 0) return;
+    const GraphicsState original = g.Save();
+    const Viewport v(width, height);
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetPixelOffsetMode(PixelOffsetModeHalf);
     g.SetTextRenderingHint(TextRenderingHintAntiAlias);
 
     draw_background(g, width, height);
+    g.TranslateTransform(v.x, v.y);
+    g.ScaleTransform(v.scale, v.scale);
     draw_header(g);
     draw_stats(g);
     draw_board_panel(g);
     draw_cells(g);
 
-    {
-        Graphics layer(gem_layer_.get());
-        layer.SetSmoothingMode(SmoothingModeAntiAlias);
-        layer.SetPixelOffsetMode(PixelOffsetModeHalf);
-        layer.Clear(Color(0, 0, 0, 0));
-        layer.TranslateTransform(-static_cast<REAL>(kBoardX - kLayerPad),
-                                 -static_cast<REAL>(kBoardY - kLayerPad));
-        draw_gems(layer);
-    }
+    // 在窗口分辨率下直接绘制，裁掉尚未落到棋盘内的新宝石。
     {
         GraphicsState st = g.Save();
         GraphicsPath panel_path;
         make_round_rect(panel_path, RectF(44.0f, 156.0f, 432.0f, 432.0f), 20.0f);
         g.SetClip(&panel_path);
-        g.DrawImage(gem_layer_.get(), kBoardX - kLayerPad, kBoardY - kLayerPad);
+        draw_gems(g);
         g.Restore(st);
     }
 
@@ -644,6 +659,7 @@ void GameView::paint(Graphics& g, int width, int height) {
     draw_buttons(g);
     draw_footer(g);
     if (over_) draw_overlay(g, width, height);
+    g.Restore(original);
 }
 
 void GameView::draw_background(Graphics& g, int width, int height) const {
@@ -651,11 +667,12 @@ void GameView::draw_background(Graphics& g, int width, int height) const {
     LinearGradientBrush bg(full, Color(35, 35, 83), Color(9, 14, 35), LinearGradientModeVertical);
     g.FillRectangle(&bg, full);
     // 星点使用固定坐标，不改变补珠随机序列。
+    const Viewport v(width, height);
     for (int i = 1; i <= 85; ++i) {
         const float x = static_cast<float>((i * 173 + i * i * 5) % width);
         const float y = static_cast<float>((i * 277 + 7 * i * i) % height);
-        if (x > 38 && x < 482 && y > 16) continue;
-        sparkle(g, x, y, i % 3 ? 1.4f : 3.2f, Color(118,164,192,255));
+        if (std::abs(x - width * 0.5f) < 222 * v.scale && y > v.y + 16 * v.scale) continue;
+        sparkle(g, x, y, (i % 3 ? 1.4f : 3.2f) * v.scale, Color(118,164,192,255));
     }
 }
 
@@ -951,8 +968,11 @@ void GameView::draw_footer(Graphics& g) const {
 }
 
 void GameView::draw_overlay(Graphics& g, int width, int height) const {
+    const auto layout = g.Save();
+    g.ResetTransform();
     SolidBrush dim(Color(178, 6, 8, 15));
     g.FillRectangle(&dim, 0, 0, width, height);
+    g.Restore(layout);
 
     const RectF card(56.0f, 190.0f, 408.0f, 300.0f);
     fill_round(g, card, 22.0f, Color(255, 26, 32, 46));
@@ -995,6 +1015,10 @@ LRESULT CALLBACK GameView::window_proc(HWND hwnd, UINT message, WPARAM wparam,
     if (self == nullptr) return DefWindowProcW(hwnd, message, wparam, lparam);
 
     switch (message) {
+        case WM_GETMINMAXINFO:
+            reinterpret_cast<MINMAXINFO*>(lparam)->ptMinTrackSize = {390, 540};
+            return 0;
+
         case WM_ERASEBKGND:
             return 1;
 
@@ -1004,24 +1028,33 @@ LRESULT CALLBACK GameView::window_proc(HWND hwnd, UINT message, WPARAM wparam,
 
         case WM_TIMER:
             if (wparam == kTimerId) {
+                // 高分屏下避免空闲时反复绘制整个窗口，动画最后一帧也要刷新。
+                const bool redraw = self->animation_running() || self->has_selection_ ||
+                                    self->now_ms_ < self->message_until_ ||
+                                    self->now_ms_ - self->score_changed_at_ < 420;
                 self->tick(GetTickCount64());
-                InvalidateRect(hwnd, nullptr, FALSE);
+                if (redraw) self->render();
             }
             return 0;
 
-        case WM_MOUSEMOVE:
-            if (Cell cell{}; cell_at(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam), &cell)) {
+        case WM_MOUSEMOVE: {
+            const POINT p = logical_point(hwnd, lparam);
+            Cell cell{};
+            const bool hovered = cell_at(p.x, p.y, &cell);
+            if (hovered != self->has_hover_ || (hovered && !(cell == self->hover_))) {
+                self->has_hover_ = hovered;
                 self->hover_ = cell;
-                self->has_hover_ = true;
-            } else {
-                self->has_hover_ = false;
+                self->render();
             }
             return 0;
+        }
 
-        case WM_LBUTTONDOWN:
-            self->handle_click(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+        case WM_LBUTTONDOWN: {
+            const POINT p = logical_point(hwnd, lparam);
+            self->handle_click(p.x, p.y);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
+        }
 
         case WM_KEYDOWN:
             self->handle_key(static_cast<unsigned>(wparam),
@@ -1074,12 +1107,26 @@ bool GameView::create(HINSTANCE instance) {
     wc.lpszClassName = L"BejeweledGameView";
     RegisterClassExW(&wc);
 
-    RECT rc{0, 0, kClientWidth, kClientHeight};
-    const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-    AdjustWindowRectEx(&rc, style, FALSE, 0);
-
-    window_ = CreateWindowExW(0, L"BejeweledGameView", L"宝石消消乐", style, CW_USEDEFAULT,
-                              CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr,
+    const DWORD style = WS_OVERLAPPEDWINDOW;
+    RECT frame{};
+    if (!AdjustWindowRectEx(&frame, style, FALSE, 0)) return false;
+    const int borderX = frame.right - frame.left;
+    const int borderY = frame.bottom - frame.top;
+    RECT work{};
+    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) return false;
+    const int availableX = work.right - work.left;
+    const int availableY = work.bottom - work.top;
+    HDC screen = GetDC(nullptr);
+    const int dpi = screen ? GetDeviceCaps(screen, LOGPIXELSX) : 96;
+    if (screen) ReleaseDC(nullptr, screen);
+    const float desired = std::max(1.25f, dpi / 96.f);
+    const Viewport fit(availableX - borderX - 16, availableY - borderY - 16);
+    const float scale = std::min(desired, fit.scale);
+    const int width = static_cast<int>(kClientWidth * scale) + borderX;
+    const int height = static_cast<int>(kClientHeight * scale) + borderY;
+    window_ = CreateWindowExW(0, L"BejeweledGameView", L"宝石消消乐", style,
+                              work.left + (availableX - width) / 2,
+                              work.top + (availableY - height) / 2, width, height, nullptr,
                               nullptr, instance_, this);
     if (window_ == nullptr) return false;
     reset_view();

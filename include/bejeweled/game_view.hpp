@@ -69,6 +69,7 @@ public:
     static constexpr int kColsPx = kCell * kBoardSize;  // 408
     static constexpr int kBoardX = 56;
     static constexpr int kBoardY = 168;
+    // 逻辑画布尺寸。实际窗口按 DPI 和工作区缩放。
     static constexpr int kClientWidth = 520;
     static constexpr int kClientHeight = 700;
 
@@ -177,10 +178,6 @@ private:
     std::array<Gdiplus::GraphicsPath, 6> letter_paths_;
     std::array<std::unique_ptr<Gdiplus::Bitmap>, 6> jewels_;
     TurnSummary summary_{};
-
-    // 宝石单独合成到一块棋盘大小的图层上：新珠从棋盘上方落入时，
-    // 超出棋盘的部分被那张位图自然裁掉，不依赖 SetClip 的坐标语义。
-    std::unique_ptr<Gdiplus::Bitmap> gem_layer_;
 
     // 显示层状态（视图自己的副本，永远比模型"慢一步"）
     ViewBoard display_{};
